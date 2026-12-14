@@ -1,0 +1,56 @@
+[
+  {
+    "id": "sample-edit",
+    "type": "edit",
+    "group": "合成示例",
+    "source": "trajectories.jsonl",
+    "line": 1,
+    "query": "请调整示例汇报的两页版式。将标题改为深蓝底白字，并把关键数字放在右侧。",
+    "row_sha256": "3ff4e3597ce5851582ae9393f710978c8d6402df52fb8b953b48a8f27468da62",
+    "artifacts": [
+      {
+        "role": "before",
+        "file": "artifacts/before.pptx",
+        "slides": [
+          "artifacts/before-1.png",
+          "artifacts/before-2.png"
+        ]
+      },
+      {
+        "role": "template",
+        "file": "artifacts/template.pptx",
+        "slides": [
+          "artifacts/template-1.png",
+          "artifacts/template-2.png"
+        ]
+      },
+      {
+        "role": "after",
+        "file": "artifacts/after.pptx",
+        "slides": [
+          "artifacts/after-1.png",
+          "artifacts/after-2.png"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sample-generate",
+    "type": "generation",
+    "group": "合成示例",
+    "source": "trajectories.jsonl",
+    "line": 2,
+    "query": "请生成两页教学 PPT，展示虚构项目的三个阶段及简短行动计划。",
+    "row_sha256": "af9a1ed8ef3dbc361df04329a7b7aefdde96757ac426ff7124a4e4cfa8e52ae1",
+    "artifacts": [
+      {
+        "role": "output",
+        "file": "artifacts/output.pptx",
+        "slides": [
+          "artifacts/output-1.png",
+          "artifacts/output-2.png"
+        ]
+      }
+    ]
+  }
+]

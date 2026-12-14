@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSONL Trajectory Data Viewer</title>
+<!-- Marked.js for Markdown rendering -->
+<script src="/static/vendor/marked.js"></script>
+<script src="/static/vendor/purify.js"></script>
+<!-- KaTeX for math rendering -->
+<link rel="stylesheet" href="/static/vendor/katex.min.css">
+<script src="/static/vendor/katex.min.js"></script>
+<script src="/static/vendor/auto-render.min.js"></script>
+<!-- Highlight.js browser bundle -->
+<script src="/static/vendor/highlight.min.js"></script>
+<link rel="stylesheet" href="/static/vendor/github.min.css">
+<style>
+  :root {
+    --bg-primary: #25283a;
+    --bg-secondary: #30354d;
+    --bg-tertiary: #3c4260;
+    --bg-hover: #4a5275;
+    --bg-message-system: #2d1f3d;
+    --bg-message-user: #1a2a1a;
+    --bg-message-assistant: #1a1a2e;
+    --bg-message-tool: #2a2520;
+    --text-primary: #f2f5ff;
+    --text-secondary: #d8def5;
+    --text-muted: #abb5d8;
+    --text-bright: #f7768e;
+    --accent-blue: #7aa2f7;
+    --accent-green: #9ece6a;
+    --accent-orange: #ff9e64;
+    --accent-purple: #bb9af7;
+    --accent-cyan: #7dcfff;
+    --accent-red: #f7768e;
+    --accent-yellow: #e0af68;
+    --border-color: #3b4261;
+    --scrollbar-bg: #24283b;
+    --scrollbar-thumb: #3b4261;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-bg); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #565f89; }
+
+  /* Layout */
+  .app-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* Top Bar */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .top-bar .logo {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent-blue);
+    white-space: nowrap;
+  }
+
+  .top-bar select, .top-bar input, .top-bar button {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .top-bar select:focus, .top-bar input:focus {
+    border-color: var(--accent-blue);
+  }
+
+  .top-bar select { max-width: 200px; }
+  .top-bar input { width: 80px; }
+
+  .nav-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .nav-btn {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .nav-btn:hover { background: var(--bg-hover); border-color: var(--accent-blue); }
+  .nav-btn:active { transform: scale(0.96); }
+  .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .nav-btn.primary { background: var(--accent-blue); color: #1a1b26; border-color: var(--accent-blue); font-weight: 600; }
+  .nav-btn.primary:hover { background: #89b4fa; }
+
+  .line-indicator {
+    font-size: 13px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .line-indicator span { color: var(--accent-cyan); font-weight: 600; }
+
+  .search-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .search-group input {
+    width: 180px;
+  }
+
+
+
+  /* Main Content */
+  .main-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 24px;
+  }
+
+  /* Meta Info Panel */
+  .meta-panel {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+
+  .meta-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s;
+  }
+
+  .meta-header:hover { background: var(--bg-hover); }
+
+  .meta-header .title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--accent-purple);
+  }
+
+  .meta-header .toggle-icon {
+    color: var(--text-muted);
+    font-size: 12px;
+    transition: transform 0.2s;
+  }
+
+  .meta-header .toggle-icon.collapsed { transform: rotate(-90deg); }
+
+  .meta-body { padding: 0 16px 12px 16px; }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+  }
+
+  .meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .meta-item .label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .meta-item .value {
+    font-size: 13px;
+    color: var(--text-primary);
+    word-break: break-all;
+  }
+
+  .meta-item .value.tag {
+    display: inline-block;
+    background: var(--bg-tertiary);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+
+  /* Collapsible Section */
+  .collapsible-section {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+
+  .collapsible-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s;
+  }
+
+  .collapsible-header:hover { background: var(--bg-hover); }
+
+  .collapsible-header .title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--accent-orange);
+  }
+
+  .collapsible-header .toggle-icon {
+    color: var(--text-muted);
+    font-size: 12px;
+    transition: transform 0.2s;
+  }
+
+  .collapsible-header .toggle-icon.collapsed { transform: rotate(-90deg); }
+
+  .collapsible-body { padding: 0 16px 12px 16px; }
+
+  /* Messages */
+  .message-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .message-card {
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    overflow: hidden;
+  }
+
+  .message-card.role-system { background: var(--bg-message-system); }
+  .message-card.role-user { background: var(--bg-message-user); }
+  .message-card.role-assistant { background: var(--bg-message-assistant); }
+  .message-card.role-tool { background: var(--bg-message-tool); }
+
+  .message-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 13px;
+  }
+
+  .role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .role-badge.system { background: #4a2d6e; color: #c792ea; }
+  .role-badge.user { background: #2d4a2d; color: #9ece6a; }
+  .role-badge.assistant { background: #2d2d4a; color: #7aa2f7; }
+  .role-badge.tool { background: #4a3d2d; color: #ff9e64; }
+
+  .msg-index {
+    color: var(--text-muted);
+    font-size: 11px;
+    margin-left: auto;
+  }
+
+  .message-body { padding: 12px 14px; }
+
+  /* Field blocks within a message */
+  .field-block {
+    margin-bottom: 8px;
+  }
+
+  .field-block:last-child { margin-bottom: 0; }
+
+  .field-label {
+    display: inline-block;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+  }
+
+  /* Collapsible long content */
+  .collapsible-content {
+    position: relative;
+  }
+
+  .collapsible-content.needs-collapse {
+    border: 1px dashed var(--border-color);
+    border-radius: 6px;
+    padding: 6px;
+  }
+
+  .collapsible-content.needs-collapse.collapsed {
+    cursor: pointer;
+  }
+
+  .collapsible-content.needs-collapse.collapsed:hover {
+    border-color: var(--accent-cyan);
+    background: rgba(122, 162, 247, 0.05);
+  }
+
+  .collapsible-content .content-inner {
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+  }
+
+  .collapsible-content.collapsed .content-inner {
+    max-height: 300px;
+  }
+
+  .collapsible-content.expanded .content-inner {
+    max-height: none;
+  }
+
+  .collapse-overlay {
+    display: none;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 80px;
+    pointer-events: none;
+  }
+
+  .role-system .collapse-overlay { background: linear-gradient(transparent, var(--bg-message-system)); }
+  .role-user .collapse-overlay { background: linear-gradient(transparent, var(--bg-message-user)); }
+  .role-assistant .collapse-overlay { background: linear-gradient(transparent, var(--bg-message-assistant)); }
+  .role-tool .collapse-overlay { background: linear-gradient(transparent, var(--bg-message-tool)); }
+  .meta-panel .collapse-overlay { background: linear-gradient(transparent, var(--bg-secondary)); }
+
+  .collapsible-content.collapsed .collapse-overlay {
+    display: block;
+  }
+
+  .expand-btn {
+    display: none;
+    position: relative;
+    z-index: 3;
+    margin: 0 0 6px auto;
+    padding: 5px 14px;
+    background: var(--bg-tertiary);
+    color: var(--accent-cyan);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.2s;
+  }
+
+  .expand-btn:hover { background: var(--bg-hover); border-color: var(--accent-cyan); }
+
+  .collapsible-content.needs-collapse .expand-btn { display: block; }
+
+  /* Markdown rendered content */
+  .md-content {
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--text-primary);
+    word-break: break-word;
+  }
+
+  .md-content h1, .md-content h2, .md-content h3, .md-content h4 {
+    margin: 16px 0 8px 0;
+    color: var(--text-bright);
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 4px;
+  }
+
+  .md-content h1 { font-size: 20px; }
+  .md-content h2 { font-size: 17px; }
+  .md-content h3 { font-size: 15px; }
+  .md-content h4 { font-size: 14px; }
+
+  .md-content p { margin: 6px 0; }
+
+  .md-content code {
+    background: var(--bg-tertiary);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  }
+
+  .md-content pre {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 12px;
+    overflow-x: auto;
+    margin: 8px 0;
+  }
+
+  .md-content pre code {
+    background: none;
+    padding: 0;
+    font-size: 13px;
+  }
+
+  .md-content blockquote {
+    border-left: 3px solid var(--accent-purple);
+    padding-left: 12px;
+    margin: 8px 0;
+    color: var(--text-secondary);
+  }
+
+  .md-content ul, .md-content ol {
+    padding-left: 24px;
+    margin: 6px 0;
+  }
+
+  .md-content li { margin: 2px 0; }
+
+  .md-content table {
+    border-collapse: collapse;
+    margin: 8px 0;
+    width: 100%;
+    font-size: 13px;
+  }
+
+  .md-content th, .md-content td {
+    border: 1px solid var(--border-color);
+    padding: 6px 10px;
+    text-align: left;
+  }
+
+  .md-content th {
+    background: var(--bg-tertiary);
+    font-weight: 600;
+  }
+
+  .md-content a {
+    color: var(--accent-blue);
+    text-decoration: none;
+  }
+
+  .md-content a:hover { text-decoration: underline; }
+
+  .md-content hr {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: 12px 0;
+  }
+
+  .md-content img { max-width: 100%; border-radius: 6px; }
+
+  /* Tool calls display */
+  .tool-calls-list { display: flex; flex-direction: column; gap: 6px; }
+
+  .tool-call-item {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+
+  .tool-call-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-orange);
+    margin-bottom: 4px;
+  }
+
+  .tool-call-args {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .tool-call-id {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* Tool response */
+  .tool-response {
+    font-size: 13px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .tool-call-id-badge {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+  }
+
+  /* Raw JSON toggle */
+  .raw-json-toggle {
+    margin-top: 8px;
+  }
+
+  .raw-json-toggle button {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 3px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .raw-json-toggle button:hover { color: var(--text-primary); background: var(--bg-hover); }
+
+  .raw-json-content {
+    display: none;
+    margin-top: 6px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--text-secondary);
+    max-height: 400px;
+    overflow-y: auto;
+  }
+
+  .raw-json-content.visible { display: block; }
+
+  /* Weight badge */
+  .weight-badge {
+    font-size: 11px;
+    color: var(--accent-yellow);
+    padding: 2px 6px;
+    background: rgba(224, 175, 104, 0.15);
+    border-radius: 4px;
+  }
+
+  /* Search results */
+  .search-results {
+    position: fixed;
+    top: 50px;
+    right: 20px;
+    width: 360px;
+    max-height: 400px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow-y: auto;
+    z-index: 100;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    display: none;
+  }
+
+  .search-results.visible { display: block; }
+
+  .search-result-item {
+    padding: 8px 12px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border-color);
+    transition: background 0.2s;
+  }
+
+  .search-result-item:hover { background: var(--bg-hover); }
+  .search-result-item:last-child { border-bottom: none; }
+
+  .search-result-line {
+    font-size: 12px;
+    color: var(--accent-cyan);
+    margin-bottom: 2px;
+  }
+
+  .search-result-preview {
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Loading overlay */
+  .loading-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(26, 27, 38, 0.7);
+    z-index: 200;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .loading-overlay.visible { display: flex; }
+
+  .loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border-color);
+    border-top-color: var(--accent-blue);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Empty state */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 60vh;
+    color: var(--text-muted);
+    text-align: center;
+  }
+
+  .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+  .empty-state .title { font-size: 18px; margin-bottom: 8px; }
+  .empty-state .desc { font-size: 14px; }
+
+  /* Keyboard shortcuts hint */
+  .shortcuts-hint {
+    position: fixed;
+    bottom: 12px;
+    right: 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 11px;
+    color: var(--text-muted);
+    z-index: 50;
+  }
+
+  .shortcuts-hint kbd {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 11px;
+    font-family: monospace;
+    color: var(--text-secondary);
+  }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex;
+    gap: 16px;
+    padding: 6px 16px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+    font-size: 12px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .stats-bar .stat-item span { color: var(--accent-cyan); }
+
+  /* Message Navigation Sidebar */
+  .content-wrapper {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .msg-sidebar {
+    width: 180px;
+    min-width: 180px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    overflow-y: auto;
+    flex-shrink: 0;
+    display: none;
+  }
+
+  .msg-sidebar.visible { display: block; }
+
+  .msg-sidebar-header {
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-color);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .msg-sidebar-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid rgba(59, 66, 97, 0.3);
+    transition: background 0.15s;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .msg-sidebar-item:hover { background: var(--bg-hover); }
+  .msg-sidebar-item.active { background: var(--bg-tertiary); color: var(--text-primary); }
+
+  .msg-sidebar-item .sidebar-role-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .sidebar-role-dot.system { background: #c792ea; }
+  .sidebar-role-dot.user { background: #9ece6a; }
+  .sidebar-role-dot.assistant { background: #7aa2f7; }
+  .sidebar-role-dot.tool { background: #ff9e64; }
+
+  .msg-sidebar-item .sidebar-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Expand/Collapse All button */
+  .toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .toolbar-btn {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .toolbar-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
+
+  /* Theme toggle */
+  .theme-toggle {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    border-radius: 6px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+  }
+
+  .theme-toggle:hover { color: var(--accent-yellow); border-color: var(--accent-yellow); }
+
+  /* Light theme */
+  body.light-theme {
+    --bg-primary: #f5f5f5;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #e8e8e8;
+    --bg-hover: #dcdcdc;
+    --bg-message-system: #f0eaf7;
+    --bg-message-user: #eaf7ea;
+    --bg-message-assistant: #eaeff7;
+    --bg-message-tool: #f7f0e8;
+    --text-primary: #1a1a2e;
+    --text-secondary: #4a4a5e;
+    --text-muted: #8888a0;
+    --text-bright: #c44040;
+    --accent-blue: #3b6fd4;
+    --accent-green: #3d8b3d;
+    --accent-orange: #c07020;
+    --accent-purple: #7b3db8;
+    --accent-cyan: #2a8abd;
+    --accent-red: #c44040;
+    --accent-yellow: #a07020;
+    --border-color: #ccccdd;
+    --scrollbar-bg: #e8e8e8;
+    --scrollbar-thumb: #ccccdd;
+  }
+
+  body.light-theme .role-badge.system { background: #e0d0f0; color: #7b3db8; }
+  body.light-theme .role-badge.user { background: #d0f0d0; color: #3d8b3d; }
+  body.light-theme .role-badge.assistant { background: #d0d8f0; color: #3b6fd4; }
+  body.light-theme .role-badge.tool { background: #f0e0c8; color: #c07020; }
+
+  body.light-theme .md-content code { background: #e8e8e8; }
+  body.light-theme .md-content pre { background: #f0f0f0; }
+  body.light-theme .md-content th { background: #e8e8e8; }
+</style>
+</head>
+<body><a href="/ppt" style="position:fixed;right:90px;top:12px;z-index:9999;background:#245ee5;color:white;padding:8px 14px;border-radius:6px;text-decoration:none">PPT 工作台 ↗</a>
+
+<div class="app-container">
+  <!-- Top Bar -->
+  <div class="top-bar">
+    <div class="logo">JSONL Viewer</div>
+
+    <select id="folderSelect" onchange="onFolderChange()">
+      <option value="">-- Select Folder --</option>
+    </select>
+
+    <select id="fileSelect" onchange="onFileChange()">
+      <option value="">-- Select File --</option>
+    </select>
+
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted);cursor:pointer;white-space:nowrap;" title="Scan all subdirectories for jsonl files">
+      <input type="checkbox" id="recursiveToggle" onchange="onFolderChange()" checked> Recursive
+    </label>
+
+    <div class="nav-group">
+      <button class="nav-btn" onclick="goFirst()" id="btnFirst" disabled>|&lt;</button>
+      <button class="nav-btn" onclick="goPrev()" id="btnPrev" disabled>&lt; Prev</button>
+      <span class="line-indicator">Line <span id="currentLine">-</span> / <span id="totalLines">-</span></span>
+      <button class="nav-btn" onclick="goRandom()" id="btnRandom" disabled title="从当前文件中随机查看一条数据">随机一条</button>
+      <button class="nav-btn" onclick="goNext()" id="btnNext" disabled>Next &gt;</button>
+      <button class="nav-btn" onclick="goLast()" id="btnLast" disabled>&gt;|</button>
+      <input type="number" id="gotoLine" min="1" placeholder="行号（从 1 开始）" onkeydown="if(event.key==='Enter')goToLine()">
+      <button class="nav-btn" onclick="goToLine()" id="btnGoto" disabled>Go</button>
+      <button class="nav-btn" onclick="copyCurrentLocation()" id="btnCopyLocation" disabled
+              title="复制完整 JSONL 文件路径和从 1 开始的物理行号">复制定位</button>
+    </div>
+
+    <div class="search-group">
+      <input type="text" id="searchInput" placeholder="Search content..." onkeydown="if(event.key==='Enter')doSearch()">
+      <button class="nav-btn" onclick="doSearch()">Search</button>
+      <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme" id="themeBtn">&#9790;</button>
+    </div>
+  </div>
+
+  <!-- Content wrapper with sidebar -->
+  <div class="content-wrapper">
+    <!-- Message Navigation Sidebar -->
+    <div class="msg-sidebar" id="msgSidebar">
+      <div class="msg-sidebar-header">
+        <span>Messages</span>
+        <button class="toolbar-btn" onclick="toggleSidebar()" title="Close sidebar">&times;</button>
+      </div>
+      <div id="msgSidebarList"></div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content" id="mainContent">
+    <div class="empty-state">
+      <div class="icon">&#128196;</div>
+      <div class="title">JSONL Trajectory Data Viewer</div>
+      <div class="desc">Select a folder and file to start browsing trajectory data</div>
+    </div>
+  </div>
+  </div><!-- end content-wrapper -->
+
+  <!-- Stats Bar -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-item">Messages: <span id="statMessages">-</span></div>
+    <div class="stat-item">Tools: <span id="statTools">-</span></div>
+    <div class="stat-item">Rounds: <span id="statRounds">-</span></div>
+    <div class="stat-item">Category: <span id="statCategory">-</span></div>
+    <div class="stat-item">Language: <span id="statLang">-</span></div>
+  </div>
+</div>
+
+<!-- Search Results Dropdown -->
+<div class="search-results" id="searchResults"></div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+</div>
+
+<!-- Shortcuts Hint -->
+<div class="shortcuts-hint">
+  <kbd>&larr;</kbd> Prev &nbsp; <kbd>&rarr;</kbd> Next &nbsp; <kbd>Home</kbd> First &nbsp; <kbd>End</kbd> Last
+</div>
+
+<script>
+// ============ State ============
+let currentFolder = '';
+let currentFile = '';
+let currentLineNum = 0;
+let totalLineCount = 0;
+let currentData = null;
+let fileEpoch = 0;
+let lineEpoch = 0;
+let lineController = null;
+let indexTimer = null;
+let indexComplete = false;
+let indexProgress = 0;
+let hasNextLine = false;
+let currentBaseDir = '';
+
+// ============ API Helpers ============
+async function apiGet(url, options = {}) {
+  const resp = await fetch(url, options);
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({ error: resp.statusText }));
+    throw new Error(err.error || `HTTP ${resp.status}`);
+  }
+  return resp.json();
+}
+
+// ============ Folder & File Loading ============
+async function loadFolders() {
+  try {
+    const data = await apiGet('/api/folders');
+    const sel = document.getElementById('folderSelect');
+    sel.replaceChildren();
+    data.folders.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f.path;
+      opt.textContent = `${f.name} (${f.file_count} files)`;
+      sel.appendChild(opt);
+    });
+    currentBaseDir = data.base_dir || currentBaseDir;
+  } catch (e) {
+    console.error('Failed to load folders:', e);
+  }
+}
+
+async function onFolderChange() {
+  currentFolder = document.getElementById('folderSelect').value;
+  const fileSel = document.getElementById('fileSelect');
+  const recursive = document.getElementById('recursiveToggle').checked;
+  fileSel.innerHTML = '<option value="">-- Select File --</option>';
+  resetViewer();
+
+  try {
+    let url = `/api/files?folder=${encodeURIComponent(currentFolder)}`;
+    if (recursive) url += '&recursive=true';
+    const folderEpoch = fileEpoch;
+    const data = await apiGet(url);
+    if (folderEpoch !== fileEpoch) return;
+    data.files.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f.name;
+      const sizeStr = f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : (f.size / 1024).toFixed(1) + ' KB';
+      opt.textContent = `${f.name} (${f.line_count == null ? '选中后统计行数' : f.line_count + ' lines'}, ${sizeStr})`;
+      fileSel.appendChild(opt);
+    });
+  } catch (e) {
+    console.error('Failed to load files:', e);
+  }
+}
+
+async function onFileChange() {
+  const file = document.getElementById('fileSelect').value;
+  resetViewer();
+  currentFile = file;
+  if (!currentFile) return;
+  totalLineCount = null;
+  const epoch = fileEpoch;
+  await loadLine(0);
+  if (epoch === fileEpoch) pollIndex(epoch);
+}
+
+function fileQuery() {
+  return `folder=${encodeURIComponent(currentFolder)}&file=${encodeURIComponent(currentFile)}`;
+}
+function applyIndexStatus(data) {
+  indexComplete = data.complete;
+  totalLineCount = data.total_lines;
+  indexProgress = data.size ? Math.floor(100 * data.indexed_bytes / data.size) : 100;
+  updateNav();
+}
+async function pollIndex(epoch) {
+  if (epoch !== fileEpoch || !currentFile) return;
+  try {
+    const status = await apiGet(`/api/file_status?${fileQuery()}`);
+    if (epoch !== fileEpoch) return;
+    applyIndexStatus(status);
+    if (status.index_error) {
+      document.getElementById('totalLines').textContent = '索引失败';
+      document.getElementById('totalLines').title = status.index_error;
+      return;
+    }
+    if (status.complete) {
+      const option = document.getElementById('fileSelect').selectedOptions[0];
+      if (option) option.textContent = option.textContent.replace('选中后统计行数', `${status.total_lines} lines`);
+      return;
+    }
+  } catch (error) {
+    if (epoch !== fileEpoch) return;
+    document.getElementById('totalLines').title = error.message;
+  }
+  indexTimer = setTimeout(() => pollIndex(epoch), 750);
+}
+
+// ============ Line Navigation ============
+async function loadLine(lineNum) {
+  if (!currentFile || lineNum < 0) return;
+  lineController?.abort();
+  const controller = new AbortController();
+  lineController = controller;
+  const epoch = fileEpoch;
+  const sequence = ++lineEpoch;
+  const query = fileQuery();
+  const active = () => epoch === fileEpoch && sequence === lineEpoch;
+  showLoading(true);
+  try {
+    let data;
+    while (active()) {
+      data = await apiGet(`/api/line?${query}&line=${lineNum}`, {signal: controller.signal});
+      if (!active()) return;
+      applyIndexStatus(data);
+      if (!data.pending) break;
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    if (!active()) return;
+    currentData = data.data;
+    currentLineNum = data.line;
+    hasNextLine = data.has_next;
+    renderData(currentData);
+    updateNav();
+  } catch (e) {
+    if (!active() || e.name === 'AbortError') return;
+    document.getElementById('mainContent').innerHTML = `<div class="empty-state"><div class="icon">&#9888;</div><div class="title">Error</div><div class="desc">${escapeHtml(e.message)}</div></div>`;
+  } finally {
+    if (active()) showLoading(false);
+  }
+}
+
+function goFirst() { loadLine(0); }
+function goLast() { if (indexComplete && totalLineCount) loadLine(totalLineCount - 1); }
+function goPrev() { if (currentLineNum > 0) loadLine(currentLineNum - 1); }
+function goNext() { if (hasNextLine) loadLine(currentLineNum + 1); }
+function goRandom() {
+  if (!currentFile || !indexComplete || !Number.isInteger(totalLineCount) || totalLineCount < 1) return;
+  const target = totalLineCount === 1
+    ? 0
+    : (currentLineNum + 1 + Math.floor(Math.random() * (totalLineCount - 1))) % totalLineCount;
+  loadLine(target);
+}
+function goToLine() {
+  const val = parseInt(document.getElementById('gotoLine').value);
+  if (!isNaN(val) && val >= 1 && (totalLineCount == null || val <= totalLineCount)) loadLine(val - 1);
+}
+
+async function copyCurrentLocation() {
+  if (!currentFile) return;
+  const base = currentBaseDir.replace(/\/+$/, '');
+  const relative = [currentFolder, currentFile]
+    .filter(Boolean)
+    .map(part => part.replace(/^\/+|\/+$/g, ''))
+    .join('/');
+  const fullPath = relative ? `${base}/${relative}` : base;
+  const location = `${fullPath}:${currentLineNum + 1}`;
+  let copied = false;
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(location);
+      copied = true;
+    } catch (e) {}
+  }
+  if (!copied) {
+    const textarea = document.createElement('textarea');
+    textarea.value = location;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    copied = document.execCommand('copy');
+    textarea.remove();
+  }
+  const button = document.getElementById('btnCopyLocation');
+  const original = button.textContent;
+  button.textContent = copied ? '已复制' : '复制失败';
+  setTimeout(() => { button.textContent = original; }, 1500);
+}
+
+function updateNav() {
+  document.getElementById('currentLine').textContent = currentLineNum + 1;
+  document.getElementById('totalLines').textContent = totalLineCount == null ? `统计中 ${indexProgress}%` : totalLineCount;
+  document.getElementById('btnFirst').disabled = currentLineNum <= 0;
+  document.getElementById('btnPrev').disabled = currentLineNum <= 0;
+  document.getElementById('btnNext').disabled = !hasNextLine;
+  document.getElementById('btnLast').disabled = !indexComplete || !totalLineCount;
+  document.getElementById('btnRandom').disabled = !currentFile || !indexComplete || !totalLineCount;
+  document.getElementById('btnGoto').disabled = !currentFile;
+  document.getElementById('btnCopyLocation').disabled = !currentFile;
+  if (totalLineCount == null) document.getElementById('gotoLine').removeAttribute('max');
+  else document.getElementById('gotoLine').max = Math.max(1, totalLineCount);
+}
+
+function resetViewer() {
+  ++fileEpoch;
+  ++lineEpoch;
+  lineController?.abort();
+  clearTimeout(indexTimer);
+  indexComplete = false;
+  indexProgress = 0;
+  hasNextLine = false;
+  showLoading(false);
+  currentFile = '';
+  currentLineNum = 0;
+  totalLineCount = 0;
+  currentData = null;
+  document.getElementById('mainContent').innerHTML = `<div class="empty-state"><div class="icon">&#128196;</div><div class="title">JSONL Trajectory Data Viewer</div><div class="desc">Select a folder and file to start browsing trajectory data</div></div>`;
+  updateNav();
+  document.getElementById('statMessages').textContent = '-';
+  document.getElementById('statTools').textContent = '-';
+  document.getElementById('statRounds').textContent = '-';
+  document.getElementById('statCategory').textContent = '-';
+  document.getElementById('statLang').textContent = '-';
+}
+
+// ============ Search ============
+async function doSearch() {
+  const query = document.getElementById('searchInput').value.trim();
+  if (!query || !currentFile) return;
+
+  try {
+    const data = await apiGet(`/api/search?folder=${encodeURIComponent(currentFolder)}&file=${encodeURIComponent(currentFile)}&q=${encodeURIComponent(query)}`);
+    const container = document.getElementById('searchResults');
+    if (data.results.length === 0) {
+      container.innerHTML = '<div style="padding:12px;color:var(--text-muted);font-size:13px;">No results found</div>';
+    } else {
+      container.innerHTML = data.results.map(r => `
+        <div class="search-result-item" onclick="loadLine(${r.line}); document.getElementById('searchResults').classList.remove('visible');">
+          <div class="search-result-line">Line ${r.line + 1}</div>
+          <div class="search-result-preview">${escapeHtml(r.preview)}</div>
+        </div>
+      `).join('');
+    }
+    container.classList.add('visible');
+  } catch (e) {
+    console.error('Search failed:', e);
+  }
+}
+
+// Close search results on click outside
+document.addEventListener('click', (e) => {
+  const sr = document.getElementById('searchResults');
+  if (!e.target.closest('.search-group') && !e.target.closest('.search-results')) {
+    sr.classList.remove('visible');
+  }
+});
+
+// ============ Rendering ============
+let lazyValues = new Map();
+function lazyJson(value) {
+  const id = String(lazyValues.size);
+  lazyValues.set(id, value);
+  return `<pre data-lazy-json="${id}" style="white-space:pre-wrap;word-break:break-all;margin:0;"></pre>`;
+}
+function materializeJson(container) {
+  container.querySelectorAll('[data-lazy-json]').forEach(node => {
+    node.textContent = displayValue(lazyValues.get(node.dataset.lazyJson));
+    node.removeAttribute('data-lazy-json');
+  });
+}
+function displayValue(value) {
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? String(value);
+}
+function normalizeTools(value) {
+  if (value == null) return [];
+  if (typeof value === 'string') {
+    try { return normalizeTools(JSON.parse(value)); } catch (_) { return [value]; }
+  }
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'object' && !('function' in value) && !('name' in value) && !('type' in value) && !('description' in value)) {
+    return Object.entries(value).map(([name, definition]) =>
+      definition && typeof definition === 'object' && !Array.isArray(definition)
+        ? {name, ...definition} : {name, definition});
+  }
+  return [value];
+}
+function findTrajectories(root) {
+  const found = [];
+  function walk(value, path, ancestors) {
+    if (!value || typeof value !== 'object') return;
+    if (!Array.isArray(value) && Array.isArray(value.messages)) {
+      found.push({value, path, ancestors});
+    }
+    for (const [key, child] of Object.entries(value)) {
+      // Message bodies, tool schemas and metadata are payload, not wrapper records.
+      if (['messages', 'tools', 'meta_info'].includes(key)) continue;
+      walk(child, Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`, [...ancestors, value]);
+    }
+  }
+  walk(root, '$', []);
+  return found;
+}
+let trajectorySource;
+let trajectoryOptions = [];
+function selectTrajectory(index) {
+  renderData(trajectorySource, Number(index));
+}
+function renderData(source, selected = 0) {
+  lazyValues.clear();
+  trajectorySource = source;
+  trajectoryOptions = findTrajectories(source);
+  const choice = trajectoryOptions[selected];
+  const original = choice ? choice.value : (source && typeof source === 'object' && !Array.isArray(source) ? source : {value: source});
+  const inherited = choice ? [...choice.ancestors].reverse().find(v => v.tools != null) : null;
+  const data = {...original, tools: normalizeTools(original.tools ?? inherited?.tools),
+    messages: Array.isArray(original.messages) ? original.messages.map(msg =>
+      msg && typeof msg === 'object' && !Array.isArray(msg) ? msg : {content: msg}) : []};
+  const main = document.getElementById('mainContent');
+  let html = '';
+
+  // Toolbar row
+  html += `<div class="toolbar-row">
+    <button class="toolbar-btn" onclick="toggleSidebar()">&#9776; Nav</button>
+    <button class="toolbar-btn" onclick="expandAllContent()">全部展开</button>
+    <button class="toolbar-btn" onclick="collapseAllContent()">全部折叠</button>
+  </div>`;
+
+  if (choice && (choice.path !== '$' || trajectoryOptions.length > 1)) {
+    html += `<div class="toolbar-row"><label>对话位置 <select onchange="selectTrajectory(this.value)">` +
+      trajectoryOptions.map((item, idx) => `<option value="${idx}" ${idx === selected ? 'selected' : ''}>${escapeHtml(item.path)} (${item.value.messages.length} messages)</option>`).join('') +
+      '</select></label></div>';
+    html += renderOtherFields({外层数据及完整原始记录: source}, ['外层数据及完整原始记录']);
+  }
+  if (!choice) html += '<p>未找到 messages 数组，以下展示原始字段。</p>';
+  // Meta info panel
+  html += renderMetaInfo(data);
+
+  // Tools section (collapsed by default)
+  if (data.tools && data.tools.length > 0) {
+    html += renderTools(data.tools);
+  }
+
+  // Version & other top-level fields (collapsed)
+  const otherFields = Object.keys(data).filter(k => k !== 'messages' && k !== 'meta_info' && k !== 'tools');
+  if (otherFields.length > 0) {
+    html += renderOtherFields(data, otherFields);
+  }
+
+  // Messages
+  if (data.messages && data.messages.length > 0) {
+    html += '<div class="message-list">';
+    data.messages.forEach((msg, idx) => {
+      html += renderMessage(msg, idx, data.messages.length);
+    });
+    html += '</div>';
+  }
+
+  main.innerHTML = html;
+
+  // Build sidebar
+  buildSidebar(data);
+
+  // Post-render: apply KaTeX, highlight.js, and check collapsible content
+  postRender();
+
+  // Update stats
+  updateStats(data);
+}
+
+function renderMetaInfo(data) {
+  const meta = data.meta_info || {};
+  // Primary fields always shown
+  const primaryFields = ['teacher', 'response_generate_time', 'response_update_time', 'category', 'rounds'];
+  // Secondary fields collapsed
+  const secondaryFields = Object.keys(meta).filter(k => !primaryFields.includes(k));
+
+  let html = `<div class="meta-panel">
+    <div class="meta-header" onclick="toggleSection(this)">
+      <div class="title">&#128220; Meta Info</div>
+      <div class="toggle-icon">&#9660;</div>
+    </div>
+    <div class="meta-body">
+      <div class="meta-grid">`;
+
+  primaryFields.forEach(key => {
+    if (meta[key] !== undefined) {
+      html += `<div class="meta-item">
+        <div class="label">${escapeHtml(key)}</div>
+        <div class="value">${escapeHtml(String(meta[key]))}</div>
+      </div>`;
+    }
+  });
+
+  html += `</div>`;
+
+  // Collapsible secondary meta fields
+  if (secondaryFields.length > 0) {
+    html += `<div class="collapsible-section" style="margin-top:8px;border:none;background:var(--bg-primary);">
+      <div class="collapsible-header" onclick="toggleSection(this)" style="padding:6px 10px;">
+        <div class="title" style="font-size:12px;">Other meta fields (${secondaryFields.length})</div>
+        <div class="toggle-icon collapsed">&#9660;</div>
+      </div>
+      <div class="collapsible-body" style="display:none;">
+        <div class="meta-grid">`;
+
+    secondaryFields.forEach(key => {
+      const val = meta[key];
+      if (typeof val === 'object') {
+        html += `<div class="meta-item" style="grid-column: 1 / -1;">
+          <div class="label">${escapeHtml(key)}</div>
+          <div class="value"><pre style="margin:0;font-size:12px;white-space:pre-wrap;word-break:break-all;">${escapeHtml(JSON.stringify(val, null, 2))}</pre></div>
+        </div>`;
+      } else {
+        html += `<div class="meta-item">
+          <div class="label">${escapeHtml(key)}</div>
+          <div class="value">${escapeHtml(String(val))}</div>
+        </div>`;
+      }
+    });
+
+    html += `</div></div></div>`;
+  }
+
+  html += `</div></div>`;
+  return html;
+}
+
+function renderTools(tools) {
+  const entries = normalizeTools(tools);
+  return `<div class="collapsible-section"><div class="collapsible-header" onclick="toggleSection(this)">
+    <div class="title">&#128295; Tools (${entries.length})</div><div class="toggle-icon collapsed">&#9660;</div>
+    </div><div class="collapsible-body" style="display:none;">` + entries.map((tool, idx) => {
+      const func = tool && typeof tool === 'object' ? (tool.function || tool) : {};
+      return `<div class="tool-call-item"><div class="tool-call-name">${escapeHtml(displayValue(func.name || `Tool ${idx + 1}`))}</div>
+        <div>${escapeHtml(displayValue(func.description || ''))}</div>
+        <pre class="tool-call-args">${escapeHtml(displayValue(tool))}</pre></div>`;
+    }).join('') + '</div></div>';
+}
+
+function renderOtherFields(data, fields) {
+  return `<div class="collapsible-section"><div class="collapsible-header" onclick="toggleSection(this)">
+    <div class="title">&#128203; Other Fields (${fields.length})</div><div class="toggle-icon collapsed">&#9660;</div>
+    </div><div class="collapsible-body" style="display:none;">` + fields.map(key =>
+      `<div class="meta-item" style="margin-bottom:8px;"><div class="label">${escapeHtml(key)}</div>
+      <div class="value">${lazyJson(data[key])}</div></div>`).join('') + '</div></div>';
+}
+
+function renderMessage(msg, idx, total) {
+  const role = escapeHtml(String(msg.role || 'unknown'));
+  let html = `<div class="message-card role-${role}" data-msg-index="${idx}">
+    <div class="message-header">
+      <span class="role-badge ${role}">${getRoleIcon(role)} ${role}</span>`;
+
+  // Known header-level fields
+  if (msg.tool_call_id) {
+    html += ` <span class="tool-call-id-badge">id: ${escapeHtml(msg.tool_call_id)}</span>`;
+  }
+  if (msg.weight !== undefined) {
+    html += ` <span class="weight-badge">weight: ${escapeHtml(displayValue(msg.weight))}</span>`;
+  }
+
+  html += `<span class="msg-index">#${idx} of ${total - 1}</span>
+    </div>
+    <div class="message-body">`;
+
+  // Known body-level fields rendered with special formatting
+  const knownBodyFields = ['role', 'content', 'reasoning_content', 'tool_calls', 'tool_call_id', 'weight'];
+
+  // Render reasoning_content
+  if (msg.reasoning_content !== undefined && msg.reasoning_content !== '') {
+    html += `<div class="field-block">
+      <div class="field-label">&#128161; Reasoning</div>
+      <div class="collapsible-content collapsed" data-content-type="markdown" onclick="expandCollapsedContent(event, this)">
+        <button type="button" class="expand-btn" onclick="toggleCollapse(this, event)">展开全文</button>
+        <div class="content-inner">${renderMarkdown(msg.reasoning_content)}</div>
+        <div class="collapse-overlay"></div>
+      </div>
+    </div>`;
+  }
+
+  // Render content
+  if (msg.content !== undefined && msg.content !== '') {
+    html += `<div class="field-block">
+      <div class="field-label">&#128196; Content</div>
+      <div class="collapsible-content collapsed" data-content-type="markdown" onclick="expandCollapsedContent(event, this)">
+        <button type="button" class="expand-btn" onclick="toggleCollapse(this, event)">展开全文</button>
+        <div class="content-inner">${renderMarkdown(msg.content)}</div>
+        <div class="collapse-overlay"></div>
+      </div>
+    </div>`;
+  }
+
+  // Render tool_calls
+  if (msg.tool_calls && msg.tool_calls.length > 0) {
+    html += `<div class="field-block">
+      <div class="field-label">&#128295; Tool Calls</div>
+      <div class="tool-calls-list">`;
+
+    normalizeTools(msg.tool_calls).forEach(tc => {
+      tc = tc ?? {};
+      const func = tc.function || tc;
+      html += `<div class="tool-call-item">
+        <div class="tool-call-name">${escapeHtml(func.name || 'unknown')}</div>`;
+      if (func.arguments) {
+        let argsStr = func.arguments;
+        try {
+          argsStr = JSON.stringify(JSON.parse(func.arguments), null, 2);
+        } catch(e) {}
+        html += `<div class="tool-call-args">${escapeHtml(displayValue(argsStr))}</div>`;
+      }
+      if (tc.id) {
+        html += `<div class="tool-call-id">id: ${escapeHtml(tc.id)}</div>`;
+      }
+      html += `</div>`;
+    });
+
+    html += `</div></div>`;
+  }
+
+  // For tool role with no content but has other fields
+  if (role === 'tool' && (!msg.content || msg.content === '') && !msg.tool_calls) {
+    html += `<div class="field-block">
+      <div class="tool-response" style="color:var(--text-muted);font-style:italic;">(empty response)</div>
+    </div>`;
+  }
+
+  // Render any unknown/extra fields not handled above
+  const extraFields = Object.keys(msg).filter(k => !knownBodyFields.includes(k));
+  if (extraFields.length > 0) {
+    html += `<div class="field-block">
+      <div class="collapsible-section" style="margin:0;border:none;background:transparent;">
+        <div class="collapsible-header" onclick="toggleSection(this)" style="padding:4px 0;">
+          <div class="title" style="font-size:12px;color:var(--accent-yellow);">&#128203; Extra Fields (${extraFields.length})</div>
+          <div class="toggle-icon collapsed" style="font-size:10px;">&#9660;</div>
+        </div>
+        <div class="collapsible-body" style="display:none;padding:4px 0 0 0;">`;
+    extraFields.forEach(key => {
+      const val = msg[key];
+      if (typeof val === 'string' && val.length > 0) {
+        // String values: render as markdown with collapsible
+        html += `<div class="field-block">
+          <div class="field-label">${escapeHtml(key)}</div>
+          <div class="collapsible-content collapsed" data-content-type="markdown" onclick="expandCollapsedContent(event, this)">
+            <button type="button" class="expand-btn" onclick="toggleCollapse(this, event)">展开全文</button>
+            <div class="content-inner">${renderMarkdown(val)}</div>
+            <div class="collapse-overlay"></div>
+          </div>
+        </div>`;
+      } else {
+        // Non-string or empty: render as JSON
+        html += `<div class="field-block">
+          <div class="field-label">${escapeHtml(key)}</div>
+          <div class="value"><pre style="margin:0;font-size:12px;white-space:pre-wrap;word-break:break-all;background:var(--bg-primary);padding:6px 8px;border-radius:4px;border:1px solid var(--border-color);">${escapeHtml(typeof val === 'object' ? JSON.stringify(val, null, 2) : String(val))}</pre></div>
+        </div>`;
+      }
+    });
+    html += `</div></div></div>`;
+  }
+
+  // Raw JSON toggle for each message
+  html += `<div class="raw-json-toggle">
+    <button onclick="toggleRawJson(this)">View Raw JSON</button>
+    <div class="raw-json-content">${lazyJson(msg)}</div>
+  </div>`;
+
+  html += `</div></div>`;
+  return html;
+}
+
+function getRoleIcon(role) {
+  switch(role) {
+    case 'system': return '&#9881;';
+    case 'user': return '&#128100;';
+    case 'assistant': return '&#129302;';
+    case 'tool': return '&#128295;';
+    default: return '&#9679;';
+  }
+}
+
+// ============ Markdown Rendering ============
+function renderMarkdown(text) {
+  if (text == null) return '';
+  if (typeof text !== 'string') return `<pre>${escapeHtml(displayValue(text))}</pre>`;
+  try {
+    // HTML in a trajectory is content, so it must not alter the viewer's DOM.
+    const renderer = new marked.Renderer();
+    renderer.html = token => escapeHtml(typeof token === 'string' ? token : token.text);
+    const markup = DOMPurify.sanitize(marked.parse(text, {renderer}), {
+      USE_PROFILES: {html: true}, FORBID_TAGS: ['img', 'audio', 'video', 'source', 'form'],
+    });
+    return `<div class="md-content">${markup}</div>`;
+  } catch (e) {
+    return `<div class="md-content"><pre>${escapeHtml(text)}</pre></div>`;
+  }
+}
+
+// ============ Post-Render Processing ============
+function postRender() {
+  // Apply KaTeX math rendering
+  document.querySelectorAll('.md-content').forEach(el => {
+    try {
+      renderMathInElement(el, {
+        delimiters: [
+          {left: '$$', right: '$$', display: true},
+          {left: '$', right: '$', display: false},
+          {left: '\\(', right: '\\)', display: false},
+          {left: '\\[', right: '\\]', display: true}
+        ],
+        throwOnError: false
+      });
+    } catch(e) {}
+  });
+
+  // Apply highlight.js
+  document.querySelectorAll('.md-content pre code').forEach(block => {
+    try { hljs.highlightElement(block); } catch(e) {}
+  });
+
+  // Check which collapsible contents need collapse button
+  document.querySelectorAll('.collapsible-content').forEach(el => {
+    const inner = el.querySelector('.content-inner');
+    if (inner && inner.scrollHeight > 300) {
+      el.classList.add('needs-collapse');
+    } else {
+      el.classList.remove('collapsed');
+      el.classList.add('expanded');
+    }
+  });
+}
+
+// ============ UI Interactions ============
+function toggleSection(header) {
+  const body = header.nextElementSibling;
+  const icon = header.querySelector('.toggle-icon');
+  if (body.style.display === 'none') {
+    materializeJson(body);
+    body.style.display = '';
+    if (icon) icon.classList.remove('collapsed');
+  } else {
+    body.style.display = 'none';
+    if (icon) icon.classList.add('collapsed');
+  }
+}
+
+function setCollapseState(container, expanded) {
+  const btn = container.querySelector('.expand-btn');
+  container.classList.toggle('collapsed', !expanded);
+  container.classList.toggle('expanded', expanded);
+  if (btn) {
+    btn.textContent = expanded ? '收起' : '展开全文';
+    btn.setAttribute('aria-expanded', String(expanded));
+  }
+}
+
+function expandCollapsedContent(event, container) {
+  if (!container.classList.contains('collapsed')) return;
+  if (event.target.closest('a, button, input, select, textarea')) return;
+  setCollapseState(container, true);
+}
+
+function toggleCollapse(btn, event) {
+  if (event) event.stopPropagation();
+  const container = btn.closest('.collapsible-content');
+  if (container.classList.contains('collapsed')) {
+    setCollapseState(container, true);
+  } else {
+    setCollapseState(container, false);
+    // Scroll to the field
+    container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function toggleRawJson(btn) {
+  const content = btn.nextElementSibling;
+  if (content.classList.contains('visible')) {
+    content.classList.remove('visible');
+    btn.textContent = 'View Raw JSON';
+  } else {
+    materializeJson(content);
+    content.classList.add('visible');
+    btn.textContent = 'Hide Raw JSON';
+  }
+}
+
+function toggleSidebar() {
+  const sidebar = document.getElementById('msgSidebar');
+  sidebar.classList.toggle('visible');
+}
+
+function buildSidebar(data) {
+  const list = document.getElementById('msgSidebarList');
+  if (!data.messages || data.messages.length === 0) {
+    list.innerHTML = '<div style="padding:8px 10px;color:var(--text-muted);font-size:12px;">No messages</div>';
+    return;
+  }
+  list.innerHTML = data.messages.map((msg, idx) => {
+    const role = escapeHtml(String(msg.role || 'unknown'));
+    let label = `#${idx} ${role}`;
+    if (msg.tool_calls && msg.tool_calls.length > 0) {
+      label += ` (${msg.tool_calls.length} calls)`;
+    }
+    if (msg.content) {
+      const preview = displayValue(msg.content).substring(0, 30).replace(/\n/g, ' ');
+      if (msg.content.length > 30) label += `: ${preview}...`;
+      else if (preview) label += `: ${preview}`;
+    }
+    return `<div class="msg-sidebar-item" onclick="scrollToMessage(${idx})">
+      <span class="sidebar-role-dot ${role}"></span>
+      <span class="sidebar-label">${escapeHtml(label)}</span>
+    </div>`;
+  }).join('');
+}
+
+function scrollToMessage(idx) {
+  const msgCard = document.querySelector(`.message-card[data-msg-index="${idx}"]`);
+  if (msgCard) {
+    msgCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Highlight briefly
+    msgCard.style.outline = '2px solid var(--accent-blue)';
+    setTimeout(() => { msgCard.style.outline = ''; }, 1500);
+  }
+}
+
+function expandAllContent() {
+  document.querySelectorAll('.collapsible-content').forEach(el => {
+    setCollapseState(el, true);
+  });
+}
+
+function collapseAllContent() {
+  document.querySelectorAll('.collapsible-content.needs-collapse').forEach(el => {
+    setCollapseState(el, false);
+  });
+}
+
+function toggleTheme() {
+  document.body.classList.toggle('light-theme');
+  const btn = document.getElementById('themeBtn');
+  if (document.body.classList.contains('light-theme')) {
+    btn.innerHTML = '&#9788;';
+    localStorage.setItem('theme', 'light');
+  } else {
+    btn.innerHTML = '&#9790;';
+    localStorage.setItem('theme', 'dark');
+  }
+}
+
+function showLoading(show) {
+  document.getElementById('loadingOverlay').classList.toggle('visible', show);
+}
+
+function updateStats(data) {
+  const meta = data.meta_info || {};
+  document.getElementById('statMessages').textContent = data.messages ? data.messages.length : 0;
+  document.getElementById('statTools').textContent = data.tools ? data.tools.length : 0;
+  document.getElementById('statRounds').textContent = meta.rounds !== undefined ? meta.rounds : '-';
+  document.getElementById('statCategory').textContent = meta.category || '-';
+  document.getElementById('statLang').textContent = meta.language || '-';
+}
+
+// ============ Keyboard Shortcuts ============
+document.addEventListener('keydown', (e) => {
+  // Don't capture when typing in inputs
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    goPrev();
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    goNext();
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    goFirst();
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    goLast();
+  }
+});
+
+// ============ Utilities ============
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
+// ============ Configure Marked ============
+if (typeof marked !== 'undefined') marked.setOptions({
+  breaks: true,
+  gfm: true,
+  headerIds: false,
+  mangle: false
+});
+
+// ============ Init ============
+// Use the higher-contrast light theme by default; keep an explicit dark preference.
+if (localStorage.getItem('theme') !== 'dark') {
+  document.body.classList.add('light-theme');
+  document.getElementById('themeBtn').innerHTML = '&#9788;';
+}
+
+async function initializeViewer() {
+  const pptRecord = new URLSearchParams(location.search).get('ppt_record');
+  if (pptRecord) {
+    document.querySelectorAll('.nav-group, #folderSelect, #fileSelect, .search-group, .shortcuts-hint').forEach(el => el.style.display = 'none');
+    document.getElementById('recursiveToggle').closest('label').style.display = 'none';
+    try {
+      const response = await fetch('/api/ppt/trajectory/' + encodeURIComponent(pptRecord));
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '轨迹加载失败');
+      renderData(result.data);
+    } catch (error) {
+      document.getElementById('mainContent').textContent = error.message;
+    }
+    return;
+  }
+  await loadFolders();
+  await onFolderChange();
+}
+
+initializeViewer();
+</script>
+
+</body>
+</html>

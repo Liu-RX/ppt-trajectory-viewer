@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.viewer-state/
+.cache/
+.env
+.env.*
+*.log
+*.sqlite3*
+data/
+*.jsonl
+*.ppt
+*.pptx
+!examples/demo/**/*.jsonl
+!examples/demo/**/*.pptx
